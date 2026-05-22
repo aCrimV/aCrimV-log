@@ -3,18 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>aCrimV Log System V3.0</title>
+    <title>aCrimV Log System V3.1</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 20px;}
         .card { width: 100%; max-width: 600px; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
         h2 { text-align: center; color: #333; margin-top: 0; font-size: 1.5rem; margin-bottom: 5px;}
         .section-title { font-size: 1.2rem; border-bottom: 2px solid #007bff; padding-bottom: 5px; margin-bottom: 15px; color: #333;}
         
-        /* Jam & Header */
         .header-info { text-align: center; margin-bottom: 20px; }
         #clock { font-size: 1.2rem; font-weight: bold; color: #007bff; margin-bottom: 10px;}
         
-        /* Panel Ekspor */
         .dashboard { text-align: center; margin-bottom: 20px; }
         .btn-export { background: #17a2b8; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
         .btn-export:hover { background: #138496; }
@@ -23,6 +21,9 @@
         input[type="text"] { flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; }
         .btn-add { background: #343a40; color: white; border: none; padding: 12px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; }
         
+        /* Modul Tanggal Pencatatan */
+        .record-date-module { background: #e2e3e5; padding: 15px; border-radius: 8px; margin-bottom: 15px; text-align: center; border-left: 5px solid #ffc107;}
+        
         ul { list-style: none; padding: 0; margin: 0; }
         li.task-item { background: #f8f9fa; margin-bottom: 10px; padding: 12px 15px; border-radius: 6px; border-left: 4px solid #343a40; display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; }
         
@@ -30,11 +31,13 @@
         .btn-done { background: #28a745; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
         .btn-miss { background: #dc3545; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
 
-        /* Kalender Section */
         .calendar-control { display: flex; justify-content: center; margin-bottom: 15px; align-items: center; gap: 10px;}
         input[type="date"] { padding: 10px; border-radius: 5px; border: 1px solid #ccc; font-family: inherit; font-size: 1rem; cursor: pointer;}
-        li.history-item { padding: 10px; border-bottom: 1px solid #eee; font-size: 0.9rem; display: flex; gap: 10px;}
+        li.history-item { padding: 10px; border-bottom: 1px solid #eee; font-size: 0.9rem; display: flex; align-items: center; justify-content: space-between;}
+        .hist-content { display: flex; gap: 10px; align-items: center;}
         .hist-time { color: #666; font-family: monospace;}
+        .btn-delete { background: none; border: none; cursor: pointer; font-size: 1.2rem; }
+        .btn-delete:hover { transform: scale(1.1); }
     </style>
 </head>
 <body>
@@ -49,6 +52,12 @@
 
         <div class="dashboard">
             <button class="btn-export" onclick="exportToExcel()">📥 Ekspor Excel (Log AI)</button>
+        </div>
+
+        <div class="record-date-module">
+            <label for="recordDatePicker"><b>Input Log Untuk Tanggal:</b></label>
+            <input type="date" id="recordDatePicker" style="margin-top: 5px; width: 100%;">
+            <div style="font-size: 0.8rem; color: #555; margin-top: 5px;">*Ubah tanggal ini jika ingin memindahkan data dari kertas untuk hari-hari sebelumnya.</div>
         </div>
         
         <div class="input-group">
@@ -66,7 +75,7 @@
     <div class="card">
         <div class="section-title">Kalender Evaluasi Harian</div>
         <div class="calendar-control">
-            <label for="calendarPicker"><b>Pilih Tanggal:</b></label>
+            <label for="calendarPicker"><b>Lihat Riwayat Tanggal:</b></label>
             <input type="date" id="calendarPicker" onchange="showHistory()">
         </div>
         
@@ -79,7 +88,7 @@
     </div>
 
     <script>
-        // --- 1. FITUR JAM ---
+        // --- FITUR JAM ---
         function updateClock() {
             const now = new Date();
             document.getElementById('clock').textContent = now.toLocaleTimeString('id-ID');
@@ -87,21 +96,23 @@
         setInterval(updateClock, 1000);
         updateClock();
 
-        // --- 2. LOGIKA PENYIMPANAN & KALENDER ---
-        let taskLog = JSON.parse(localStorage.getItem('aCrimV_Log')) || [];
-
         function getLocalDateISO() {
             const now = new Date();
             const offset = now.getTimezoneOffset() * 60000;
             return (new Date(now - offset)).toISOString().split('T')[0];
         }
 
-        function initCalendar() {
-            const picker = document.getElementById('calendarPicker');
-            picker.value = getLocalDateISO(); // Set otomatis ke hari ini
+        // --- Inisialisasi Tanggal ---
+        let taskLog = JSON.parse(localStorage.getItem('aCrimV_Log')) || [];
+
+        function initDates() {
+            const today = getLocalDateISO();
+            document.getElementById('recordDatePicker').value = today; // Tanggal input
+            document.getElementById('calendarPicker').value = today;   // Tanggal kalender lihat
             showHistory();
         }
 
+        // --- LOGIKA MENAMPILKAN & MENGHAPUS RIWAYAT (UNDO) ---
         function showHistory() {
             const selectedDate = document.getElementById('calendarPicker').value;
             const historyList = document.getElementById('historyList');
@@ -113,7 +124,7 @@
             let miss = 0;
 
             if(logsOfDay.length === 0) {
-                historyList.innerHTML = '<li class="history-item"><i>Tidak ada catatan tugas di hari ini.</i></li>';
+                historyList.innerHTML = '<li class="history-item"><i>Tidak ada catatan tugas di tanggal ini.</i></li>';
             } else {
                 logsOfDay.forEach(log => {
                     let li = document.createElement('li');
@@ -123,7 +134,20 @@
                     if(log.status === 'Selesai') { icon = '✅'; done++; }
                     else { icon = '❌'; miss++; }
 
-                    li.innerHTML = `<span class="hist-time">[${log.waktu}]</span> <span>${icon} ${log.tugas}</span>`;
+                    // Memisahkan teks info dan tombol hapus
+                    let contentDiv = document.createElement('div');
+                    contentDiv.className = 'hist-content';
+                    contentDiv.innerHTML = `<span class="hist-time">[${log.waktu}]</span> <span>${icon} ${log.tugas}</span>`;
+                    
+                    // Tombol Hapus (Undo)
+                    let deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'btn-delete';
+                    deleteBtn.innerHTML = '🗑️';
+                    deleteBtn.title = 'Hapus riwayat ini';
+                    deleteBtn.onclick = function() { deleteLog(log.id); };
+
+                    li.appendChild(contentDiv);
+                    li.appendChild(deleteBtn);
                     historyList.appendChild(li);
                 });
             }
@@ -132,21 +156,36 @@
             document.getElementById('countMiss').textContent = miss;
         }
 
+        // Fitur Hapus Riwayat
+        function deleteLog(logId) {
+            if(confirm("Yakin ingin menghapus riwayat tugas ini?")) {
+                // Saring (hapus) log yang memiliki ID yang sama dengan yang diklik
+                taskLog = taskLog.filter(log => log.id !== logId);
+                localStorage.setItem('aCrimV_Log', JSON.stringify(taskLog));
+                showHistory(); // Refresh tampilan kalender
+            }
+        }
+
+        // --- LOGIKA PENCATATAN ---
         function recordLog(taskName, status) {
             const now = new Date();
-            const dateValue = getLocalDateISO();
+            // Mengambil tanggal dari kotak input kuning, bukan hari ini secara otomatis
+            const targetDate = document.getElementById('recordDatePicker').value;
             const timeStr = now.toLocaleTimeString('id-ID', { hour12: false });
             
-            taskLog.push({ dateValue: dateValue, waktu: timeStr, tugas: taskName, status: status });
+            // Menambahkan ID unik menggunakan timestamp agar mudah dihapus spesifik
+            const uniqueId = Date.now(); 
+            
+            taskLog.push({ id: uniqueId, dateValue: targetDate, waktu: timeStr, tugas: taskName, status: status });
             localStorage.setItem('aCrimV_Log', JSON.stringify(taskLog));
             
-            // Perbarui kalender secara instan jika melihat hari ini
-            if(document.getElementById('calendarPicker').value === dateValue) {
+            // Perbarui kalender instan jika sedang melihat tanggal yang sama
+            if(document.getElementById('calendarPicker').value === targetDate) {
                 showHistory();
             }
         }
 
-        // --- 3. FITUR DAFTAR TUGAS FULL DARI PDF ---
+        // --- FITUR DAFTAR TUGAS FULL DARI PDF ---
         const rutinitasAwal = [
             "[MORNING] 05:30 Wake up & Drink water",
             "[MORNING] Wash / Shower",
@@ -188,20 +227,12 @@
             let btnDone = document.createElement("button");
             btnDone.textContent = "✅";
             btnDone.className = "btn-done";
-            btnDone.title = "Selesai";
-            btnDone.onclick = function() {
-                recordLog(text, "Selesai");
-                li.remove();
-            };
+            btnDone.onclick = function() { recordLog(text, "Selesai"); li.remove(); };
 
             let btnMiss = document.createElement("button");
             btnMiss.textContent = "❌";
             btnMiss.className = "btn-miss";
-            btnMiss.title = "Bolong / Lewati";
-            btnMiss.onclick = function() {
-                recordLog(text, "Bolong");
-                li.remove();
-            };
+            btnMiss.onclick = function() { recordLog(text, "Bolong"); li.remove(); };
 
             actionDiv.appendChild(btnDone);
             actionDiv.appendChild(btnMiss);
@@ -219,15 +250,12 @@
         }
 
         function muatUlangRutinitas() {
-            document.getElementById("taskList").innerHTML = ""; // Bersihkan layar
+            document.getElementById("taskList").innerHTML = ""; 
             rutinitasAwal.forEach(tugas => addTask(tugas));
         }
 
         function exportToExcel() {
-            if (taskLog.length === 0) {
-                alert("Belum ada log/tugas yang dicatat.");
-                return;
-            }
+            if (taskLog.length === 0) { alert("Belum ada log/tugas yang dicatat."); return; }
             let csvContent = "Tanggal,Waktu,Tugas,Status\n";
             taskLog.forEach(row => {
                 let safeTask = row.tugas.replace(/,/g, " -"); 
@@ -245,7 +273,7 @@
 
         // Jalankan saat pertama kali dibuka
         window.onload = function() {
-            initCalendar();
+            initDates();
             muatUlangRutinitas();
         };
     </script>
