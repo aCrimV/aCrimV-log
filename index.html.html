@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>aCrimV Log System V3.0</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 20px;}
+        .card { width: 100%; max-width: 600px; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #333; margin-top: 0; font-size: 1.5rem; margin-bottom: 5px;}
+        .section-title { font-size: 1.2rem; border-bottom: 2px solid #007bff; padding-bottom: 5px; margin-bottom: 15px; color: #333;}
+        
+        /* Jam & Header */
+        .header-info { text-align: center; margin-bottom: 20px; }
+        #clock { font-size: 1.2rem; font-weight: bold; color: #007bff; margin-bottom: 10px;}
+        
+        /* Panel Ekspor */
+        .dashboard { text-align: center; margin-bottom: 20px; }
+        .btn-export { background: #17a2b8; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .btn-export:hover { background: #138496; }
+
+        .input-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        input[type="text"] { flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; }
+        .btn-add { background: #343a40; color: white; border: none; padding: 12px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        
+        ul { list-style: none; padding: 0; margin: 0; }
+        li.task-item { background: #f8f9fa; margin-bottom: 10px; padding: 12px 15px; border-radius: 6px; border-left: 4px solid #343a40; display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; }
+        
+        .action-btns { display: flex; gap: 5px; }
+        .btn-done { background: #28a745; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+        .btn-miss { background: #dc3545; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+
+        /* Kalender Section */
+        .calendar-control { display: flex; justify-content: center; margin-bottom: 15px; align-items: center; gap: 10px;}
+        input[type="date"] { padding: 10px; border-radius: 5px; border: 1px solid #ccc; font-family: inherit; font-size: 1rem; cursor: pointer;}
+        li.history-item { padding: 10px; border-bottom: 1px solid #eee; font-size: 0.9rem; display: flex; gap: 10px;}
+        .hist-time { color: #666; font-family: monospace;}
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>aCrimV Log System</h2>
+        
+        <div class="header-info">
+            <div id="clock">00:00:00</div>
+            <div style="font-size: 0.85rem; color: #666;">Fokus: Transparansi Logika, Efisiensi Energi Otak, & Anti-Burnout</div>
+        </div>
+
+        <div class="dashboard">
+            <button class="btn-export" onclick="exportToExcel()">📥 Ekspor Excel (Log AI)</button>
+        </div>
+        
+        <div class="input-group">
+            <input type="text" id="taskInput" placeholder="Tambah tugas kustom hari ini...">
+            <button class="btn-add" onclick="addTaskManual()">Tambah</button>
+        </div>
+        
+        <div class="section-title">Daftar Rutinitas Aktif</div>
+        <ul id="taskList"></ul>
+        <div style="text-align: center; margin-top: 15px;">
+            <button class="btn-add" style="background:#007bff;" onclick="muatUlangRutinitas()">🔄 Muat Ulang Rutinitas PDF</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="section-title">Kalender Evaluasi Harian</div>
+        <div class="calendar-control">
+            <label for="calendarPicker"><b>Pilih Tanggal:</b></label>
+            <input type="date" id="calendarPicker" onchange="showHistory()">
+        </div>
+        
+        <div style="display: flex; justify-content: space-around; margin-bottom: 15px; font-weight: bold; background: #e9ecef; padding: 10px; border-radius: 5px;">
+            <span style="color: #28a745;">Lengkap: <span id="countDone">0</span></span>
+            <span style="color: #dc3545;">Bolong: <span id="countMiss">0</span></span>
+        </div>
+
+        <ul id="historyList"></ul>
+    </div>
+
+    <script>
+        // --- 1. FITUR JAM ---
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.toLocaleTimeString('id-ID');
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // --- 2. LOGIKA PENYIMPANAN & KALENDER ---
+        let taskLog = JSON.parse(localStorage.getItem('aCrimV_Log')) || [];
+
+        function getLocalDateISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset() * 60000;
+            return (new Date(now - offset)).toISOString().split('T')[0];
+        }
+
+        function initCalendar() {
+            const picker = document.getElementById('calendarPicker');
+            picker.value = getLocalDateISO(); // Set otomatis ke hari ini
+            showHistory();
+        }
+
+        function showHistory() {
+            const selectedDate = document.getElementById('calendarPicker').value;
+            const historyList = document.getElementById('historyList');
+            historyList.innerHTML = '';
+            
+            const logsOfDay = taskLog.filter(log => log.dateValue === selectedDate);
+            
+            let done = 0;
+            let miss = 0;
+
+            if(logsOfDay.length === 0) {
+                historyList.innerHTML = '<li class="history-item"><i>Tidak ada catatan tugas di hari ini.</i></li>';
+            } else {
+                logsOfDay.forEach(log => {
+                    let li = document.createElement('li');
+                    li.className = 'history-item';
+                    
+                    let icon = '';
+                    if(log.status === 'Selesai') { icon = '✅'; done++; }
+                    else { icon = '❌'; miss++; }
+
+                    li.innerHTML = `<span class="hist-time">[${log.waktu}]</span> <span>${icon} ${log.tugas}</span>`;
+                    historyList.appendChild(li);
+                });
+            }
+
+            document.getElementById('countDone').textContent = done;
+            document.getElementById('countMiss').textContent = miss;
+        }
+
+        function recordLog(taskName, status) {
+            const now = new Date();
+            const dateValue = getLocalDateISO();
+            const timeStr = now.toLocaleTimeString('id-ID', { hour12: false });
+            
+            taskLog.push({ dateValue: dateValue, waktu: timeStr, tugas: taskName, status: status });
+            localStorage.setItem('aCrimV_Log', JSON.stringify(taskLog));
+            
+            // Perbarui kalender secara instan jika melihat hari ini
+            if(document.getElementById('calendarPicker').value === dateValue) {
+                showHistory();
+            }
+        }
+
+        // --- 3. FITUR DAFTAR TUGAS FULL DARI PDF ---
+        const rutinitasAwal = [
+            "[MORNING] 05:30 Wake up & Drink water",
+            "[MORNING] Wash / Shower",
+            "[MORNING] Make bed (30 seconds)",
+            "[MORNING] 05:50 Light review / Typing warmup",
+            "[MORNING] Prepare school bag",
+            "[MORNING] 06:20 Eat breakfast & Leave on time",
+            "[SCHOOL] Pay attention in class & Take notes",
+            "[SCHOOL] Ask if confused",
+            "[SCHOOL] No phone abuse during breaks",
+            "[RESET] Arrive at home & Change clothes",
+            "[RESET] Eat dinner / afternoon meal",
+            "[RESET] Rest 20-30 minutes (NO HP)",
+            "[SKILL] Review Mistakes (5 Mins)",
+            "[SKILL] Typing Practice (10 Mins)",
+            "[SKILL] Coding Session (20-40 Mins)",
+            "[CREATOR] Screen Record cuplikan coding",
+            "[CREATOR] Direct Upload ke YouTube",
+            "[HOUSE] Wash dishes",
+            "[HOUSE] Take out trash",
+            "[HOUSE] Organize clothes & Clean desk",
+            "[NIGHT] Light relaxation / Olahraga ringan",
+            "[NIGHT] Prepare tomorrow",
+            "[NIGHT] No phone after 21:00",
+            "[NIGHT] Sleep before 22:00"
+        ];
+
+        function addTask(text) {
+            let li = document.createElement("li");
+            li.className = "task-item";
+            
+            let spanTask = document.createElement("span");
+            spanTask.textContent = text;
+            li.appendChild(spanTask);
+
+            let actionDiv = document.createElement("div");
+            actionDiv.className = "action-btns";
+
+            let btnDone = document.createElement("button");
+            btnDone.textContent = "✅";
+            btnDone.className = "btn-done";
+            btnDone.title = "Selesai";
+            btnDone.onclick = function() {
+                recordLog(text, "Selesai");
+                li.remove();
+            };
+
+            let btnMiss = document.createElement("button");
+            btnMiss.textContent = "❌";
+            btnMiss.className = "btn-miss";
+            btnMiss.title = "Bolong / Lewati";
+            btnMiss.onclick = function() {
+                recordLog(text, "Bolong");
+                li.remove();
+            };
+
+            actionDiv.appendChild(btnDone);
+            actionDiv.appendChild(btnMiss);
+            li.appendChild(actionDiv);
+
+            document.getElementById("taskList").appendChild(li);
+        }
+
+        function addTaskManual() {
+            let input = document.getElementById("taskInput");
+            if (input.value.trim() !== "") {
+                addTask(input.value.trim());
+                input.value = "";
+            }
+        }
+
+        function muatUlangRutinitas() {
+            document.getElementById("taskList").innerHTML = ""; // Bersihkan layar
+            rutinitasAwal.forEach(tugas => addTask(tugas));
+        }
+
+        function exportToExcel() {
+            if (taskLog.length === 0) {
+                alert("Belum ada log/tugas yang dicatat.");
+                return;
+            }
+            let csvContent = "Tanggal,Waktu,Tugas,Status\n";
+            taskLog.forEach(row => {
+                let safeTask = row.tugas.replace(/,/g, " -"); 
+                csvContent += `${row.dateValue},${row.waktu},${safeTask},${row.status}\n`;
+            });
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", "aCrimV_Evaluasi.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Jalankan saat pertama kali dibuka
+        window.onload = function() {
+            initCalendar();
+            muatUlangRutinitas();
+        };
+    </script>
+</body>
+</html>
